@@ -1,49 +1,80 @@
-import { useState } from 'react';
+// LoginPage.jsx
+import { useForm } from 'react-hook-form';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../hooks/useAuth';
 
 export default function LoginPage() {
-  const { login, loading, error } = useAuth();
+  const { login } = useAuth();
   const navigate = useNavigate();
 
-  // LoginRequestDto fields: emailOrUsername, password
-  const [form, setForm] = useState({ emailOrUsername: '', password: '' });
+  // useForm() initialises RHF.
+  // isSubmitting is true while the async handleSubmit callback is running —
+  // we use it to disable the button instead of a separate 'loading' state.
+  // setError lets us inject server-side failures into the same errors object.
+  const {
+    register,
+    handleSubmit,
+    setError,
+    formState: { errors, isSubmitting },
+  } = useForm();
 
-  const handleChange = (e) =>
-    setForm((prev) => ({ ...prev, [e.target.name]: e.target.value }));
+  // handleSubmit calls this ONLY when all validation rules pass.
+  // The argument `data` is an object with { emailOrUsername, password } —
+  // RHF collected these from the registered inputs.
+  const onSubmit = async (data) => {
+    const result = await login(data.emailOrUsername, data.password);
 
-  const handleSubmit = async (e) => {
-    e.preventDefault();
-    const result = await login(form.emailOrUsername, form.password);
-    if (result.success) {
-      navigate('/products'); // Redirect to protected area
+    if (!result.success) {
+      // Inject the server error as a non-field "root" error.
+      // This makes it appear in errors.root.message without attaching
+      // it to any specific field — perfect for generic "invalid credentials".
+      setError('root', { message: result.message });
+    } else {
+      navigate('/products');
     }
   };
 
   return (
-    <form onSubmit={handleSubmit}>
+    // handleSubmit(onSubmit) does two things:
+    //   1. Calls e.preventDefault() automatically (no need to do it yourself)
+    //   2. Validates all fields; only calls onSubmit() if everything passes
+    <form onSubmit={handleSubmit(onSubmit)}>
       <h2>Login</h2>
 
-      {/* Show server-side error messages from AuthResponseDto.message */}
-      {error && <p style={{ color: 'red' }}>{error}</p>}
+      {/* Root-level server error — shown when login API returns success: false */}
+      {errors.root && <p style={{ color: 'red' }}>{errors.root.message}</p>}
 
       <input
-        name="emailOrUsername"
         placeholder="Email or Username"
-        value={form.emailOrUsername}
-        onChange={handleChange}
-        required
+        // register() wires the input into RHF with validation rules.
+        // 'required' here is both a rule AND its error message.
+        {...register('emailOrUsername', {
+          required: 'Email or username is required',
+        })}
       />
+      {/* Show the field-level error directly below its input */}
+      {errors.emailOrUsername && (
+        <p style={{ color: 'red' }}>{errors.emailOrUsername.message}</p>
+      )}
+
       <input
-        name="password"
         type="password"
         placeholder="Password"
-        value={form.password}
-        onChange={handleChange}
-        required
+        {...register('password', {
+          required: 'Password is required',
+          minLength: {
+            value: 8,
+            message: 'Password must be at least 8 characters',
+          },
+        })}
       />
-      <button type="submit" disabled={loading}>
-        {loading ? 'Logging in…' : 'Login'}
+      {errors.password && (
+        <p style={{ color: 'red' }}>{errors.password.message}</p>
+      )}
+
+      {/* isSubmitting is true while onSubmit's promise is pending */}
+      <button type="submit" disabled={isSubmitting}>
+        {isSubmitting ? 'Logging in…' : 'Login'}
       </button>
 
       <p>

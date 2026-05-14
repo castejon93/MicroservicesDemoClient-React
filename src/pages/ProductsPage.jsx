@@ -1,31 +1,42 @@
-import { useState } from 'react';
+import { useForm } from 'react-hook-form';
 import { useAuth } from '../hooks/useAuth';
 import { useProducts, useCreateProduct, useDeleteProduct } from '../hooks/useProducts';
 
 export default function ProductsPage() {
   const { user, logout } = useAuth();
-
-  // React Query — data is { id, name, description, price, stock, createdAt }
   const { data: products, isLoading, isError } = useProducts();
-
-  // Mutations — automatically refresh the product list on success
   const createMutation = useCreateProduct();
   const deleteMutation = useDeleteProduct();
 
-  // CreateProductDto fields: name, description, price, stock
-  const [newProduct, setNewProduct] = useState({
-    name: '', description: '', price: '', stock: '',
+  const {
+    register,
+    handleSubmit,
+    reset,         // Used to clear the form after a product is created
+    formState: { errors, isSubmitting },
+  } = useForm({
+    // defaultValues sets the initial value of every field.
+    // Without this, inputs start as undefined, which React will warn about.
+    defaultValues: {
+      name: '',
+      description: '',
+      price: '',
+      stock: '',
+    },
   });
 
-  const handleCreate = async (e) => {
-    e.preventDefault();
-    // Convert price/stock to numbers (API expects decimal/int)
+  const onSubmit = async (data) => {
+    // RHF gives us strings for number inputs — convert before sending to API.
+    // The backend CreateProductDto expects price as decimal, stock as int.
     await createMutation.mutateAsync({
-      ...newProduct,
-      price: parseFloat(newProduct.price),
-      stock: parseInt(newProduct.stock, 10),
+      name: data.name,
+      description: data.description,
+      price: parseFloat(data.price),
+      stock: parseInt(data.stock, 10),
     });
-    setNewProduct({ name: '', description: '', price: '', stock: '' });
+
+    // reset() clears all fields back to their defaultValues after creation.
+    // Without this the form retains the last submitted values.
+    reset();
   };
 
   if (isLoading) return <p>Loading products…</p>;
@@ -34,47 +45,60 @@ export default function ProductsPage() {
   return (
     <div>
       <header>
-        {/* UserInfo from AuthResponseDto: firstName, lastName, role */}
         <h1>Welcome, {user?.firstName} {user?.lastName} ({user?.role})</h1>
         <button onClick={logout}>Logout</button>
       </header>
 
-      {/* Create Product Form */}
       <section>
         <h2>Add Product</h2>
-        <form onSubmit={handleCreate}>
+        <form onSubmit={handleSubmit(onSubmit)}>
+
           <input
             placeholder="Name"
-            value={newProduct.name}
-            onChange={(e) => setNewProduct((p) => ({ ...p, name: e.target.value }))}
-            required
+            {...register('name', {
+              required: 'Product name is required',
+              maxLength: { value: 100, message: 'Name cannot exceed 100 characters' },
+            })}
           />
+          {errors.name && <p style={{ color: 'red' }}>{errors.name.message}</p>}
+
           <input
             placeholder="Description"
-            value={newProduct.description}
-            onChange={(e) => setNewProduct((p) => ({ ...p, description: e.target.value }))}
+            {...register('description')}
+            // No rules — description is optional in CreateProductDto
           />
+
           <input
             type="number"
             placeholder="Price"
-            value={newProduct.price}
-            onChange={(e) => setNewProduct((p) => ({ ...p, price: e.target.value }))}
-            required
+            {...register('price', {
+              required: 'Price is required',
+              min: { value: 0, message: 'Price must be a positive number' },
+              // validate runs after the built-in rules.
+              // parseFloat returns NaN for blank strings — catches that case.
+              validate: (v) => !isNaN(parseFloat(v)) || 'Enter a valid price',
+            })}
           />
+          {errors.price && <p style={{ color: 'red' }}>{errors.price.message}</p>}
+
           <input
             type="number"
             placeholder="Stock"
-            value={newProduct.stock}
-            onChange={(e) => setNewProduct((p) => ({ ...p, stock: e.target.value }))}
-            required
+            {...register('stock', {
+              required: 'Stock is required',
+              min: { value: 0, message: 'Stock cannot be negative' },
+              validate: (v) => Number.isInteger(Number(v)) || 'Stock must be a whole number',
+            })}
           />
-          <button type="submit" disabled={createMutation.isPending}>
-            {createMutation.isPending ? 'Creating…' : 'Create'}
+          {errors.stock && <p style={{ color: 'red' }}>{errors.stock.message}</p>}
+
+          {/* isSubmitting waits for the mutateAsync promise to settle */}
+          <button type="submit" disabled={isSubmitting}>
+            {isSubmitting ? 'Creating…' : 'Create'}
           </button>
         </form>
       </section>
 
-      {/* Product List */}
       <ul>
         {products?.map((product) => (
           <li key={product.id}>
