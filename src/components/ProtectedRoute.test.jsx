@@ -6,24 +6,27 @@
 import React from 'react';
 import { render, screen } from '@testing-library/react';
 import { MemoryRouter, Routes, Route } from 'react-router-dom';
+import { Provider } from 'react-redux';
+import { configureStore } from '@reduxjs/toolkit';
 import { ProtectedRoute } from './ProtectedRoute';
-import { AuthContext } from '../context/AuthContext';
+import authReducer from '../store/authSlice';
 
-// Helper: renders ProtectedRoute inside a MemoryRouter with
-// a controlled AuthContext value. MemoryRouter allows us to
-// set an initial URL without needing a real browser.
+// Creates a Redux store pre-loaded with the given auth user (or null)
+function makeStore(user = null) {
+  return configureStore({
+    reducer: { auth: authReducer },
+    preloadedState: { auth: { user, loading: false, error: null } },
+  });
+}
+
+// Helper: renders ProtectedRoute inside a Redux Provider and MemoryRouter.
+// MemoryRouter keeps routing in memory — no real browser URL needed.
 function renderWithAuth(user, initialPath = '/dashboard') {
-  const contextValue = {
-    user,
-    loading: false,
-    error: null,
-    login: jest.fn(),
-    register: jest.fn(),
-    logout: jest.fn(),
-  };
+  const store = makeStore(user);
 
   return render(
-    <AuthContext.Provider value={contextValue}>
+    // Provider makes the Redux store available to useAuth() inside ProtectedRoute
+    <Provider store={store}>
       {/*
         MemoryRouter keeps routing in memory — no real browser URL.
         initialEntries sets what URL the router "thinks" it's on.
@@ -35,7 +38,6 @@ function renderWithAuth(user, initialPath = '/dashboard') {
             path="/dashboard"
             element={
               <ProtectedRoute>
-                {/* This is the protected content */}
                 <div>Protected Dashboard</div>
               </ProtectedRoute>
             }
@@ -44,7 +46,7 @@ function renderWithAuth(user, initialPath = '/dashboard') {
           <Route path="/login" element={<div>Login Page</div>} />
         </Routes>
       </MemoryRouter>
-    </AuthContext.Provider>
+    </Provider>
   );
 }
 

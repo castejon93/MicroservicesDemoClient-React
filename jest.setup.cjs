@@ -11,3 +11,9 @@ require('@testing-library/jest-dom');
 const { TextEncoder, TextDecoder } = require('util');
 global.TextEncoder = TextEncoder;
 global.TextDecoder = TextDecoder;
+
+// Stub window.location so jsdom does not throw "Not implemented: navigation"
+// when production code assigns window.location.href (e.g. redirect to /login
+// after a failed token refresh). Navigation is meaningless in unit tests.
+delete window.location;
+window.location = { href: '', assign: jest.fn(), replace: jest.fn() };

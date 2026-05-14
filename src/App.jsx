@@ -1,34 +1,34 @@
+// src/App.jsx
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { AuthProvider } from './context/AuthContext';
+import { Provider } from 'react-redux';           // ← replaces AuthProvider
+import store from './store';                       // ← the Redux store
 import { ProtectedRoute } from './components/ProtectedRoute';
 import LoginPage from './pages/LoginPage';
 import RegisterPage from './pages/RegisterPage';
 import ProductsPage from './pages/ProductsPage';
 
-// QueryClient manages the React Query cache for all product requests
 const queryClient = new QueryClient({
   defaultOptions: {
     queries: {
-      retry: 1,            // Retry failed requests once
-      staleTime: 30_000,   // Consider data fresh for 30 seconds
+      retry: 1,
+      staleTime: 30_000,
     },
   },
 });
 
 export default function App() {
   return (
-    // QueryClientProvider must wrap everything that uses React Query
-    <QueryClientProvider client={queryClient}>
-      {/* AuthProvider must wrap everything that uses useAuth() */}
-      <AuthProvider>
+    // Provider makes the Redux store available to every component in the tree.
+    // It replaces AuthProvider — no other changes needed in child components
+    // because useAuth() still exposes the same { user, loading, error, login,
+    // register, logout } interface.
+    <Provider store={store}>
+      <QueryClientProvider client={queryClient}>
         <BrowserRouter>
           <Routes>
-            {/* Public routes — no token needed (matches AllowAnonymous in AuthController) */}
             <Route path="/login" element={<LoginPage />} />
             <Route path="/register" element={<RegisterPage />} />
-
-            {/* Protected route — redirects to /login if no user in context */}
             <Route
               path="/products"
               element={
@@ -37,12 +37,10 @@ export default function App() {
                 </ProtectedRoute>
               }
             />
-
-            {/* Default redirect */}
             <Route path="*" element={<Navigate to="/login" replace />} />
           </Routes>
         </BrowserRouter>
-      </AuthProvider>
-    </QueryClientProvider>
+      </QueryClientProvider>
+    </Provider>
   );
 }
